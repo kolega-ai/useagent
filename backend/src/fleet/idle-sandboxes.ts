@@ -8,12 +8,11 @@ import { idleRetainedSandboxes, retainedSandboxReuseMs } from "./lease-repo";
 // A settled thread keeps its sandbox for a fast follow-up, and an idle sandbox
 // still bills. Providers that can pause on demand get paused a couple of minutes
 // after the thread's last turn (the next turn resumes it in about a second).
-// Every deployment sandbox idle past SANDBOX_AUTO_DELETE_MIN is deleted through
-// the explicit release path, so leases and thread bindings stay consistent.
+// The sweep releases settled automation sandboxes and expired conversation
+// sandboxes through the explicit release path, keeping thread bindings consistent.
 
 const PAUSE_AFTER_MS = 2 * 60_000;
 const SWEEP_INTERVAL_MS = 30_000;
-const DELETE_INTERVAL_MS = 10 * 60_000;
 const DELETES_PER_SWEEP = 20;
 const DELETE_RETRY_MS = 60 * 60_000;
 // ponytail: one page of candidates per sweep; page by cursor if a deployment ever idles more threads at once.
@@ -25,7 +24,6 @@ let paused = new Set<string>();
 const deleteRetryAt = new Map<string, number>();
 let timer: ReturnType<typeof setInterval> | null = null;
 let sweeping = false;
-let lastDeleteAt = 0;
 
 /** A sandbox idle longer than its own lifetime already paused itself. */
 function sandboxLifetimeMs(env: Readonly<Record<string, string | undefined>> = process.env): number {
@@ -76,7 +74,11 @@ export async function pauseIdleSandboxes(deps = pauseDependencies): Promise<numb
 export async function deleteExpiredSandboxes(
   deps = { candidates: idleRetainedSandboxes, release: releaseRunSandbox },
 ): Promise<number> {
-  const candidates = await deps.candidates({ idleForMs: retainedSandboxReuseMs(), limit: CANDIDATE_LIMIT });
+  const candidates = await deps.candidates({
+    idleForMs: 0,
+    reuseMs: retainedSandboxReuseMs(),
+    limit: CANDIDATE_LIMIT,
+  });
   const now = Date.now();
   let attempts = 0;
   let count = 0;
@@ -84,7 +86,10 @@ export async function deleteExpiredSandboxes(
     if (attempts >= DELETES_PER_SWEEP) break;
     if ((deleteRetryAt.get(candidate.sandboxId) ?? 0) > now) continue;
     attempts += 1;
-    const result = await deps.release(candidate.orgId, candidate.runId).catch((error: unknown) => {
+    const result = await deps.release(candidate.orgId, candidate.runId, {
+      expectedSandboxId: candidate.sandboxId,
+      requireLatestBoundRun: true,
+    }).catch((error: unknown) => {
       console.warn(`[fleet] deleting expired sandbox ${candidate.sandboxId} failed:`, error instanceof Error ? error.message : error);
       return null;
     });
@@ -106,10 +111,8 @@ export function startIdleSandboxSweep(): void {
     if (sweeping) return;
     sweeping = true;
     void (async () => {
-      await pauseIdleSandboxes();
-      if (Date.now() - lastDeleteAt < DELETE_INTERVAL_MS) return;
-      lastDeleteAt = Date.now();
       await deleteExpiredSandboxes();
+      await pauseIdleSandboxes();
     })()
       .catch((error) => console.warn("[fleet] idle sandbox sweep failed:", error instanceof Error ? error.message : error))
       .finally(() => {

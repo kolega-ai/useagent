@@ -18,7 +18,8 @@ below are relative to `backend/`.
   touches needs its grant in `src/db/gateway-grants.ts`.
 - Turns run inside the backend (`src/worker.ts`; `mock` is
   `src/worker-mock.ts`). Engines keep their native session across turns; a
-  thread keeps its sandbox.
+  thread keeps its sandbox across turns. [The idle sweep](src/fleet/idle-sandboxes.ts)
+  releases settled workspaces according to the thread's retention policy.
 
 ## Reuse the owner of each invariant
 

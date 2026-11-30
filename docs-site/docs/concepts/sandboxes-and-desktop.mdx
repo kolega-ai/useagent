@@ -17,6 +17,12 @@ liveness and required labels before reuse and re-provisions when the retained
 sandbox is stale (`backend/src/engines/thread-sandbox.ts`). A run executes
 inside its thread's sandbox.
 
+UseAgent keeps managed sandboxes for new web conversations for one hour after
+the latest turn finishes. A standalone automation keeps its sandbox for five
+minutes after the run finishes. Sandboxes needed by pending code actions stay
+available until those actions settle. Published artifacts stay available from
+the run.
+
 ## Sandbox provider
 
 A vendor-specific implementation selected behind a provider-neutral sandbox

@@ -53,8 +53,16 @@ export async function getThreadSandboxForOrg(
   threadId: string,
   exec: Executor = db,
 ): Promise<string | null> {
+  return (await getThreadSandboxRunForOrg(orgId, threadId, exec))?.sandboxId ?? null;
+}
+
+export async function getThreadSandboxRunForOrg(
+  orgId: string,
+  threadId: string,
+  exec: Executor,
+): Promise<{ id: string; sandboxId: string | null } | undefined> {
   const [row] = await exec
-    .select({ sid: runs.sandboxId })
+    .select({ id: runs.id, sandboxId: runs.sandboxId })
     .from(runs)
     .where(
       and(
@@ -65,5 +73,5 @@ export async function getThreadSandboxForOrg(
     )
     .orderBy(desc(runs.createdAt), desc(runs.id))
     .limit(1);
-  return row?.sid ?? null;
+  return row;
 }

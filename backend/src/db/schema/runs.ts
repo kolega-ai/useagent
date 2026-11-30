@@ -100,6 +100,8 @@ export const runs = pgTable(
     // mapping SURVIVES backend restarts — the next turn resumes the same box
     // (workspace + resident engine server) instead of provisioning a new one.
     sandboxId: text("sandbox_id"),
+    // Set on new thread roots. Null preserves the existing deployment policy.
+    sandboxIdleMinutes: integer("sandbox_idle_minutes"),
     // Which provider created that sandbox and whose credential (env = the
     // server's, user = a personal Daytona/Box connection), so later touches of
     // the sandbox resolve the same provider. Null for runs before this record.

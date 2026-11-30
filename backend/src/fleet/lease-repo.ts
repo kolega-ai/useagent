@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { db, type Executor } from "../db/client";
 import { sandboxLeases } from "../db/schema";
 import type { WorkloadTier } from "../db/schema/fleet";
+import { AUTOMATION_RUN_ORIGIN } from "../runs/origin";
 import type { SandboxProviderKind } from "@useagent/sandbox-contract";
 
 // ---------------------------------------------------------------------------
@@ -129,12 +130,17 @@ export async function listCurrentRetainedSandboxMappings(
  * `idleForMs` and, when given, at most `idleAtMostMs`.
  */
 export async function idleRetainedSandboxes(
-  options: { readonly idleForMs: number; readonly idleAtMostMs?: number; readonly limit: number },
+  options: { readonly idleForMs: number; readonly idleAtMostMs?: number; readonly reuseMs?: number; readonly limit: number },
   exec: Executor = db,
 ): Promise<ReclaimableRetainedSandbox[]> {
   const recentEnough = options.idleAtMostMs === undefined
     ? sql``
     : sql`and c.last_used_at >= now() - (${options.idleAtMostMs}::bigint * interval '1 millisecond')`;
+  const expiry = options.reuseMs === undefined ? sql`` : sql`
+    and c.last_used_at <= now() - (least(
+      coalesce(root.sandbox_idle_minutes::bigint * 60000, ${options.reuseMs}::bigint),
+      ${options.reuseMs}::bigint
+    ) * interval '1 millisecond')`;
   const rows = await exec.execute(sql`
     with current as (
       select distinct on (r.org_id, r.thread_id)
@@ -147,10 +153,28 @@ export async function idleRetainedSandboxes(
     )
     select c.id, c.org_id, c.thread_id, c.sandbox_id
     from current c
+    left join runs root on root.id = c.thread_id and root.org_id = c.org_id
     where c.status in ('completed', 'failed')
       and coalesce(c.sandbox_credential, 'env') <> 'user'
       and c.last_used_at < now() - (${options.idleForMs}::bigint * interval '1 millisecond')
       ${recentEnough}
+      ${expiry}
+      -- A code action may attach after its run settles and still need the workspace.
+      and not exists (
+        select 1 from automation_code_actions action
+        where root.sandbox_idle_minutes is not null and root.origin = ${AUTOMATION_RUN_ORIGIN}
+          and action.org_id = c.org_id
+          and action.state in ('selected', 'waiting', 'pending', 'processing')
+          and (
+            action.run_id = root.id or (
+              action.run_id is null and exists (
+                select 1 from commands cmd
+                where cmd.org_id = c.org_id and cmd.run_id = root.id
+                  and cmd.kind = 'run.create' and cmd.idempotency_key = action.idempotency_key
+              )
+            )
+          )
+      )
       and not exists (
         select 1 from runs active
         where active.org_id = c.org_id
@@ -162,7 +186,7 @@ export async function idleRetainedSandboxes(
         where lease.sandbox_id = c.sandbox_id
           and lease.state in ('active', 'reclaiming')
       )
-    order by c.last_used_at asc, c.id asc
+    order by (root.sandbox_idle_minutes is null), c.last_used_at asc, c.id asc
     limit ${options.limit}`);
   return rows.map((row) => ({
     runId: String(row.id),

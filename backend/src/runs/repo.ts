@@ -244,6 +244,7 @@ export async function createRun(
     expectedSandbox?: RunRecord["expectedSandbox"];
     /** Internal-run marker (src/runs/origin.ts); null for a real product run. */
     origin?: string | null;
+    sandboxIdleMinutes?: number | null;
   },
   /** Run the insert inside a caller's transaction (durable-command acceptance
    *  commits the command + run atomically). Defaults to the shared pool. */
@@ -277,10 +278,8 @@ export async function createRun(
     reasoningEffort: input.reasoningEffort ?? null,
     engine: input.engine,
     status: "queued",
-    // The insert's own clock time, not the transaction's start (`now()`): the
-    // acceptance transaction opens before it takes the thread lifecycle lock, so
-    // a run that waited for the lock must still sort after every run accepted
-    // while it waited. Thread order is the order runs were accepted in.
+    // Use the insert's clock so a run waiting for the thread lock sorts after
+    // every run accepted while it waited.
     createdAt: sql`clock_timestamp()`,
     // The run's place in its thread, assigned here under the same lock: the
     // lossless acceptance order the wire carries (created_at loses its
@@ -313,6 +312,7 @@ export async function createRun(
     commandCatalogRevision: input.commandCatalogRevision ?? null,
     expectedSandbox: input.expectedSandbox ?? null,
     origin: input.origin ?? null,
+    sandboxIdleMinutes: input.sandboxIdleMinutes ?? null,
   });
 }
 
