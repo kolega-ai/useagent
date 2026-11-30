@@ -8,9 +8,11 @@ import type { SandboxHandle } from "../sandboxes/provider";
 import { sessionCapabilities } from "./capabilities";
 import { acpApprovals } from "./acp-approvals";
 import { SandboxAcpSession, acpPromptFailure, type AcpRuntime } from "./acp-sandbox-bridge";
-import { ACP_AGENT_VERSION } from "./acp-runtime-config";
 
 export const ACP_SESSION_GENERATION = 1;
+// The stored protocol identity predates the package upgrade. Both packages
+// negotiate ACP version 1 and can resume sessions with this same identity.
+const ACP_SESSION_PROTOCOL_VERSION = "0.47.1";
 const sessions = new Map<string, SandboxAcpSession>();
 const error = (code: string, message: string) => ({ status: "error" as const, code, message });
 
@@ -82,7 +84,7 @@ const capabilities = sessionCapabilities("kolega", { desktop: false, knowledgeTo
 export const acpProviderDriver: ProviderDriver = {
   provider: "kolega",
   descriptor: {
-    provider: "kolega", protocol: { name: "acp", version: ACP_AGENT_VERSION },
+    provider: "kolega", protocol: { name: "acp", version: ACP_SESSION_PROTOCOL_VERSION },
     sessionGeneration: ACP_SESSION_GENERATION, capabilities,
     lifecycle: { operations: ["start", "resume", "steer", "cancel"], steerInputs: ["prompt"] },
     model: { selection: "per_turn", supportsArbitraryModel: false },

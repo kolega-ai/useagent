@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { daytonaSandboxProvider } from "@useagent/sandbox-daytona";
 import { SandboxAcpSession, type AcpRuntime } from "../../src/engines/acp-sandbox-bridge";
+import { acpAgentInstallCommand } from "../../src/sandboxes/native-image";
 const key = process.env.DAYTONA_API_KEY;
 if (!key) throw new Error("DAYTONA_API_KEY is required in the trusted environment");
 const provider = daytonaSandboxProvider({ apiKey: key, apiUrl: "https://app.daytona.io/api", target: "us", requestTimeoutMs: 60_000 });
@@ -28,12 +29,12 @@ let bridge: SandboxAcpSession | undefined;
 try {
   sandbox = await provider.create({ snapshot: "daytona-small", labels: { purpose: "useagent-acp-transport-smoke" }, autoStopInterval: 20, autoDeleteInterval: 0 });
   console.log("Created isolated Daytona test sandbox");
-  const setup = await sandbox.process.executeCommand("mkdir -p /home/daytona/.useagent /home/daytona/work && python3 -m venv /home/daytona/.useagent/acp-agent", undefined, undefined, 60);
-  if (setup.exitCode !== 0) throw new Error("Python 3.11+ virtual environment could not be prepared");
+  const setup = await sandbox.process.executeCommand("mkdir -p /home/daytona/.useagent /home/daytona/work", undefined, undefined, 60);
+  if (setup.exitCode !== 0) throw new Error("Sandbox workspace could not be prepared");
   await sandbox.fs.uploadFile(await readFile(new URL("../../acp-runtime/requirements.txt", import.meta.url)), "/home/daytona/.useagent/requirements.txt", 60);
   await sandbox.fs.uploadFile(Buffer.from(mockServer), "/home/daytona/.useagent/model.py", 60);
   console.log("Installing pinned runtime in test sandbox");
-  const install = await sandbox.process.executeCommand("/home/daytona/.useagent/acp-agent/bin/pip install --disable-pip-version-check -q --only-binary=:all: --require-hashes -r /home/daytona/.useagent/requirements.txt", undefined, undefined, 900);
+  const install = await sandbox.process.executeCommand(`set -eu\n${acpAgentInstallCommand({ home: "/home/daytona", workdir: "/home/daytona/work", runsAsRoot: false }, "/home/daytona/.useagent/requirements.txt")}`, undefined, undefined, 900);
   if (install.exitCode !== 0) throw new Error(`Pinned runtime installation failed (exit ${install.exitCode})`);
   const launch = await sandbox.process.executeCommand("nohup python3 /home/daytona/.useagent/model.py >/tmp/useagent-acp-model.log 2>&1 </dev/null &", undefined, undefined, 20);
   if (launch.exitCode !== 0) throw new Error("Synthetic model could not start");

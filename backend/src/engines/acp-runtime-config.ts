@@ -7,7 +7,9 @@ import { PI_BROKER_PORT, startPiCredentialBroker } from "./pi-credential-broker"
 import type { AcpRuntime } from "./acp-sandbox-bridge";
 import type { EngineRunContext } from "./types";
 
-export const ACP_AGENT_VERSION = "0.47.1";
+export const ACP_AGENT_VERSION = "0.59.0";
+// Existing templates and retained sandboxes carry the previous compatible build.
+const ACP_PREVIOUS_AGENT_VERSION = "0.47.1";
 const USER = "useagent-acp";
 const HOME = "/home/useagent-acp";
 
@@ -37,7 +39,7 @@ export async function prepareAcpRuntime(
       `chown -R ${USER}:${USER} ${quote(workdir)} && install -d -o root -g root -m 700 ${quote(brokerRoot)}`
     : `install -d -m 700 ${quote(home)} ${quote(workdir)} ${quote(brokerRoot)}`;
   const probe = await sandbox.process.executeCommand(
-    `${setup} && test -x ${quote(executable)} && ${quote(executable)} --version | grep -Fxq ${quote(`kolega-code ${ACP_AGENT_VERSION}`)}`,
+    `${setup} && test -x ${quote(executable)} && ${quote(executable)} --version | grep -Fxq -e ${quote(`kolega-code ${ACP_AGENT_VERSION}`)} -e ${quote(`kolega-code ${ACP_PREVIOUS_AGENT_VERSION}`)}`,
     undefined, undefined, 30,
   );
   if (probe.exitCode !== 0) {

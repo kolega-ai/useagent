@@ -133,7 +133,7 @@ describe("agent CLI tool install", () => {
 
 describe("shipped agent CLI tools", () => {
   test("pin both architectures of every tool by SHA-256", () => {
-    expect(AGENT_CLI_TOOLS.map((tool) => tool.command)).toEqual(["rg", "sentry"]);
+    expect(AGENT_CLI_TOOLS.map((tool) => tool.command)).toEqual(["rg", "sentry", "uv"]);
     for (const tool of AGENT_CLI_TOOLS) {
       for (const build of [tool.builds.amd64, tool.builds.arm64]) {
         expect(build.url.startsWith("https://github.com/")).toBe(true);
