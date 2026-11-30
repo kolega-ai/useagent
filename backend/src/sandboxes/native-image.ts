@@ -39,6 +39,7 @@ import { SANDBOX_STATE_DIR } from "./sandbox-names";
 import { buildDesktopLaunchScript, DESKTOP_REQUIRED_BINARIES } from "../engines/desktop-workstation";
 import { sourceControlToolInstallCommand } from "../engines/source-control-tools";
 import { agentCliToolInstallCommand } from "../engines/agent-cli-tools";
+import { ACP_AGENT_VERSION } from "../engines/acp-runtime-config";
 
 /** Box accepts uploads of a few MB; larger files travel in parts and are joined in the sandbox. */
 const UPLOAD_PART_BYTES = 3 * 1024 * 1024;
@@ -295,6 +296,34 @@ export function isNativeImageName(name: string | null | undefined): boolean {
   return /^useagent-native-[0-9a-f]{7}-[0-9a-f]{10}$/.test(name ?? "");
 }
 
+export function acpAgentInstallCommand(layout: SandboxRuntimeLayout, acpLockPath: string): string {
+  const acpRoot = layout.runsAsRoot ? "/opt/useagent/acp-agent" : `${layout.home}/.useagent/acp-agent`;
+  const acpPythonRoot = layout.runsAsRoot ? "/opt/useagent/acp-python" : `${layout.home}/.useagent/acp-python`;
+  return [
+    `if ${q(`${acpRoot}/bin/python`)} --version 2>/dev/null | grep -Fxq 'Python 3.14.10' && ${q(`${acpRoot}/bin/kolega-code`)} --version | grep -Fxq 'kolega-code ${ACP_AGENT_VERSION}'; then exit 0; fi`,
+    // Keep the agent's interpreter separate from the sandbox document tools.
+    "case $(uname -m) in",
+    "  x86_64) acp_arch=x86_64; acp_sha=73ee0629c19e9f87077f318cd50d7e703137c274479ce8e8fd5723e75c86c9bc ;;",
+    "  aarch64|arm64) acp_arch=aarch64; acp_sha=2f5df923b202f9054b665c4b4c6ee3fc08bf1ec46cc640bb68ec52aecc658d30 ;;",
+    "  *) echo 'Unsupported architecture for the managed ACP Python' >&2; exit 1 ;;",
+    "esac",
+    "acp_archive=$(mktemp)",
+    `trap 'rm -f -- "$acp_archive"' EXIT`,
+    'curl -fsSL --retry 3 -o "$acp_archive" "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.14.10%2B20261124-${acp_arch}-unknown-linux-gnu-install_only_stripped.tar.gz"',
+    'printf "%s  %s\\n" "$acp_sha" "$acp_archive" | sha256sum -c -',
+    `mkdir -p ${q(acpPythonRoot)}`,
+    `tar -xzf "$acp_archive" --strip-components=1 -C ${q(acpPythonRoot)}`,
+    `${q(`${acpPythonRoot}/bin/python3.14`)} -m venv --clear ${q(acpRoot)}`,
+    `${q(`${acpRoot}/bin/python`)} --version | grep -Fxq 'Python 3.14.10'`,
+    // The lock already enumerates the complete dependency graph. Older pip
+    // versions can resolve extras independently and select an unlocked
+    // version even in hash mode; install the locked entries themselves.
+    `${q(`${acpRoot}/bin/pip`)} install --disable-pip-version-check --no-cache-dir --no-deps --only-binary=:all: --require-hashes -r ${q(acpLockPath)}`,
+    `${q(`${acpRoot}/bin/pip`)} check`,
+    `${q(`${acpRoot}/bin/kolega-code`)} --version | grep -Fxq 'kolega-code ${ACP_AGENT_VERSION}'`,
+  ].join("\n");
+}
+
 export function nativeImageSteps(
   layout: SandboxRuntimeLayout,
   inputs: NativeImageInputs,
@@ -309,7 +338,6 @@ export function nativeImageSteps(
   const runtimeArchive = `${runtimeStage}/runtime.part-0`;
   const piRoot = layout.runsAsRoot ? PI_RUNTIME_ROOT : `${home}/.useagent/pi-runtime`;
   const piManifest = `${piRoot}/manifest`;
-  const acpRoot = layout.runsAsRoot ? "/opt/useagent/acp-agent" : `${home}/.useagent/acp-agent`;
   const acpLockPath = `${home}/.useagent/acp-runtime/requirements.txt`;
   const sudo = layout.runsAsRoot ? "" : "sudo -n ";
   const steps: NativeImageStep[] = [
@@ -370,18 +398,7 @@ export function nativeImageSteps(
     {
       name: "acp-agent",
       files: [{ path: acpLockPath, bytes: inputs.acpLock }],
-      command: [
-        `if test -x ${q(`${acpRoot}/bin/kolega-code`)} && ${q(`${acpRoot}/bin/kolega-code`)} --version | grep -Fxq 'kolega-code 0.47.1'; then exit 0; fi`,
-        "python3 -c 'import sys; assert sys.version_info >= (3, 11)'",
-        `if ! python3 -c 'import ensurepip' >/dev/null 2>&1; then ${sudo}apt-get update -qq && ${sudo}apt-get install -y -qq python3-venv; fi`,
-        `python3 -m venv ${q(acpRoot)}`,
-        // The lock already enumerates the complete dependency graph. Older pip
-        // versions can resolve extras independently and select an unlocked
-        // version even in hash mode; install the locked entries themselves.
-        `${q(`${acpRoot}/bin/pip`)} install --disable-pip-version-check --no-cache-dir --no-deps --only-binary=:all: --require-hashes -r ${q(acpLockPath)}`,
-        `${q(`${acpRoot}/bin/pip`)} check`,
-        `${q(`${acpRoot}/bin/kolega-code`)} --version | grep -Fxq 'kolega-code 0.47.1'`,
-      ].join("\n"),
+      command: acpAgentInstallCommand(layout, acpLockPath),
       timeoutSeconds: 900,
     },
     {
@@ -403,7 +420,15 @@ export function nativeImageSteps(
       // Last, so a rebuild that only changes these pins reuses every earlier layer.
       name: "agent-tools",
       files: [],
-      command: agentCliToolInstallCommand(layout),
+      command: [
+        // The E2B base already provides these tools. Other bases may be minimal.
+        "if ! (command -v wget && command -v file && command -v make && command -v gcc && command -v g++ && command -v convert && command -v git-lfs) >/dev/null; then",
+        `  ${sudo}apt-get update -qq`,
+        `  ${sudo}apt-get install -y -qq --no-install-recommends build-essential file git-lfs imagemagick wget`,
+        `  ${sudo}rm -rf /var/lib/apt/lists/*`,
+        "fi",
+        agentCliToolInstallCommand(layout),
+      ].join("\n"),
       timeoutSeconds: 900,
     },
   ];

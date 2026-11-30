@@ -196,10 +196,22 @@ ${desktopToolchainCommand(CUBE_LAYOUT)}
     expect(steps.map((step) => step.name)).not.toContain("claude");
   });
 
-  test("installs the locked agent dependency graph without resolving newer versions", () => {
+  test("installs the pinned agent with a supported Python and the locked dependencies", async () => {
     const agent = nativeImageSteps(CUBE_LAYOUT, inputs()).find((step) => step.name === "acp-agent")!;
     expect(agent.command).toContain("--no-deps --only-binary=:all: --require-hashes");
     expect(agent.command).toContain("/opt/useagent/acp-agent/bin/pip' check");
+    const lock = await Bun.file(new URL("../../acp-runtime/requirements.txt", import.meta.url)).text();
+    const pin = lock.match(/^kolega-code==(\d+\.\d+\.\d+) /m)?.[1];
+    expect(pin).toBe("0.59.0");
+    expect(agent.command).toContain(`kolega-code ${pin}`);
+    expect(agent.command).toContain("cpython-3.14.10");
+    expect(agent.command).toContain("sha256sum -c -");
+  });
+
+  test("installs common development tools when the base image omits them", () => {
+    const tools = nativeImageSteps(CUBE_LAYOUT, inputs()).find((step) => step.name === "agent-tools")!;
+    expect(tools.command).toContain("command -v make && command -v gcc && command -v g++ && command -v convert");
+    expect(tools.command).toContain("apt-get install -y -qq --no-install-recommends build-essential file git-lfs imagemagick wget");
   });
 
   test("place files under the layout's home and probe before installing", () => {

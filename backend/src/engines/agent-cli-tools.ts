@@ -1,7 +1,8 @@
 // Pinned command-line tools agents use from their shell, baked into every native image:
 // ripgrep (github.com/BurntSushi/ripgrep) for code search and Sentry's agent CLI
 // (github.com/getsentry/cli, the `sentry` command, not the release-upload `sentry-cli`)
-// for reading error-tracking issues. Each download is verified against the SHA-256
+// for reading error-tracking issues, and uv (github.com/astral-sh/uv) for
+// Python tooling. Each download is verified against the SHA-256
 // digest GitHub publishes for the release asset, and the installed binary against its
 // own digest, so a rebake keeps a binary already in place and replaces any other copy.
 // A tool with fixed settings gets a wrapper on PATH that sets them for every run, from
@@ -66,6 +67,23 @@ export const AGENT_CLI_TOOLS: readonly AgentCliTool[] = [
     // Customer sandboxes send the CLI's own usage telemetry nowhere, and a pinned binary
     // has no use for update checks. The environment variable outranks every other setting.
     environment: { SENTRY_CLI_NO_TELEMETRY: "1", SENTRY_CLI_NO_UPDATE_CHECK: "1" },
+  },
+  {
+    command: "uv",
+    builds: {
+      amd64: {
+        url: "https://github.com/astral-sh/uv/releases/download/0.13.10/uv-x86_64-unknown-linux-gnu.tar.gz",
+        assetSha256: "bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c",
+        archiveMember: "uv-x86_64-unknown-linux-gnu/uv",
+        binarySha256: "bfe31619b549d39d9031cb2cadc5a95d1258efcad746628a3a6212da4ae5dfbf",
+      },
+      arm64: {
+        url: "https://github.com/astral-sh/uv/releases/download/0.13.10/uv-aarch64-unknown-linux-gnu.tar.gz",
+        assetSha256: "14590f644805a6234ffe071154340669e38137f38e60aa9629690119704107d2",
+        archiveMember: "uv-aarch64-unknown-linux-gnu/uv",
+        binarySha256: "54d8e2847b8da2889015e590ef80c4203e0730cd1b0c314da6d2dd11d5817217",
+      },
+    },
   },
 ];
 

@@ -11,7 +11,7 @@ describe("native ACP integration", () => {
   test("registers its own native driver with session, streaming and approval capabilities", () => {
     const registration = resolveProviderRegistration("kolega");
     expect(registration?.driver.provider).toBe("kolega");
-    expect(registration?.driver.descriptor.protocol.name).toBe("acp");
+    expect(registration?.driver.descriptor.protocol).toEqual({ name: "acp", version: "0.47.1" });
     expect(validateProviderDriver(registration?.driver)).toEqual({ status: "ok" });
     expect(registration?.driver.descriptor.capabilities).toMatchObject({ resume: true, stop: true, streamingText: true, approvals: true, reconcile: false });
   });
