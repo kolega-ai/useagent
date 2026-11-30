@@ -4,6 +4,7 @@ import { db, type Executor } from "../db/client";
 import { bots, commands, runs, type CommandState } from "../db/schema";
 import { createRun, getLatestThreadRun } from "../runs/repo";
 import type { RunCommandInput } from "./types";
+import { AUTOMATION_RUN_ORIGIN } from "../runs/origin";
 import type { ExpectedSandboxBinding } from "../sandboxes/expected-binding";
 import { claimUploadsForRun, UploadClaimError } from "../uploads/repo";
 import { recordAdmissionOnAccept } from "../fleet/intake";
@@ -44,6 +45,7 @@ export interface NewRunCommand {
   readonly priority: number;
   readonly threadRelationship?: RunCommandInput["threadRelationship"];
   readonly botHome?: RunCommandInput["botHome"];
+  readonly webConversation?: true;
   /** A turn handed to a bot inside an existing thread; carries the run that delegated it. */
   readonly botHandoff?: RunCommandInput["botHandoff"];
 }
@@ -95,6 +97,11 @@ export async function insertCommandWithRun(
       ? await getLatestThreadRun(cmd.orgId, cmd.run.threadId, tx) : null;
     const permissionMode = cmd.run.permissionMode ?? latest?.permissionMode;
     const runLocation = cmd.run.runLocation === undefined ? latest?.runLocation ?? null : cmd.run.runLocation;
+    // A bot's home is a shared conversation even when a routine opens it.
+    const standaloneAutomation = cmd.origin === AUTOMATION_RUN_ORIGIN && !cmd.botHome;
+    const sandboxIdleMinutes = standaloneAutomation ? 5
+      : cmd.webConversation && cmd.origin === null ? 60
+      : null;
     await createRun(
       {
         id: cmd.run.id,
@@ -122,6 +129,7 @@ export async function insertCommandWithRun(
         commandCatalogRevision: cmd.run.commandCatalogRevision,
         expectedSandbox: cmd.expectedSandbox ?? null,
         origin: cmd.origin,
+        sandboxIdleMinutes: cmd.run.parentRunId === null ? sandboxIdleMinutes : null,
       },
       tx,
     );

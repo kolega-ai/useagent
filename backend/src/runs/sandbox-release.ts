@@ -9,9 +9,9 @@ import { piBridgeManager } from "../engines/pi-rpc-bridge";
 import {
   clearThreadSandbox,
   getRunForOrg,
-  getThreadSandboxForOrg,
   threadHasActiveRuns,
 } from "./repo";
+import { getThreadSandboxRunForOrg } from "./sandbox-repo";
 import { withThreadLifecycleLock } from "./thread-lifecycle-lock";
 import { parseProviderSessionBinding } from "@useagent/agent-harness/canonical";
 import {
@@ -39,6 +39,7 @@ interface SandboxReleaseDeps {
     expectedSandbox?: ExpectedSandboxBinding,
   ) => Promise<void>;
   readonly expectedSandboxId?: string;
+  readonly requireLatestBoundRun?: boolean;
 }
 
 /**
@@ -65,8 +66,10 @@ export async function releaseRunSandbox(
     }
     const expectedSandbox = parseExpectedSandboxBinding(lockedRun.expectedSandbox) ??
       await getThreadExpectedSandbox(orgId, lockedRun.threadId, tx);
-    const sandboxId = await getThreadSandboxForOrg(orgId, lockedRun.threadId, tx);
+    const bound = await getThreadSandboxRunForOrg(orgId, lockedRun.threadId, tx);
+    const sandboxId = bound?.sandboxId ?? null;
     if (
+      (deps.requireLatestBoundRun && bound?.id !== runId) ||
       (deps.expectedSandboxId !== undefined && deps.expectedSandboxId !== sandboxId) ||
       (expectedSandbox && expectedSandbox.sandboxId !== sandboxId)
     ) {

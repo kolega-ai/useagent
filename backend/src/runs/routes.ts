@@ -400,8 +400,7 @@ export async function handleRunCreate(
     const intake = await resolveRunIntake(
       {
         source: "web",
-        // Native provider commands are control traffic. Their argument bytes
-        // are delivered verbatim and never widen the run's resource scope.
+        // Native command arguments pass through verbatim without widening resource scope.
         text: commandName ? "" : prompt,
         explicitResources: [
           ...(parentRunId ? [] : explicitRepositoryResources(repos)),
@@ -428,6 +427,7 @@ export async function handleRunCreate(
       idempotencyKey,
       orgId: c.get("orgId"),
       actorId: c.get("userId"),
+      webConversation: true as const,
       intent,
       expectedSandbox: options.expectedSandbox ?? null,
       run: { id, prompt: finalPrompt, model, reasoningEffort: effort.value, engine, parentRunId, threadId, repos, resolvedResources, attachmentIds, memoryScope, permissionMode, runLocation: location.runLocation, skillId, skillVersion, skillContentHash, commandName, commandProvider, commandSessionId, commandCatalogRevision },

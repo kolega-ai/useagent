@@ -417,6 +417,7 @@ async function acceptRunCommandWithOrigin(
             priority,
             threadRelationship: input.threadRelationship,
             botHome: input.botHome,
+            webConversation: input.webConversation,
           },
           tx,
         );

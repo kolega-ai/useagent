@@ -190,7 +190,9 @@ export async function listQueuedCapacityAdmissions(
     ), reclaimable as (
       select c.*
       from current_reclaimable c
-      where c.status in ('completed', 'failed')
+      left join runs root on root.id = c.thread_id and root.org_id = c.org_id
+      where root.sandbox_idle_minutes is null
+        and c.status in ('completed', 'failed')
         and coalesce(c.sandbox_credential, 'env') <> 'user'
         and not exists (
           select 1 from runs active

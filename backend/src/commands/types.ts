@@ -58,6 +58,8 @@ export interface RunCommandInput {
   readonly idempotencyKey: string | null;
   readonly orgId: string;
   readonly actorId: string | null;
+  /** Set by the web conversation ingress, never accepted from request content. */
+  readonly webConversation?: true;
   /** Trusted durable sources (currently enabled schedules) may replay the model
    * policy that was validated when they were stored. Interactive/new input must
    * leave this unset and pass the current live catalog. */
