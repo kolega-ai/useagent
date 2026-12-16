@@ -23,8 +23,9 @@ export type Verdict = "pass" | "fail" | "unknown";
 export type SettledStatus = RunStatus | "timeout";
 
 export interface FleetClientConfig {
-  /** Origin of the hosted org. Defaults to {@link DEFAULT_BASE_URL}. */
-  baseUrl?: string;
+  /** Origin of the control plane, e.g. https://useagent.example.com. Required: this fork has
+   *  no hosted default, so nothing is sent anywhere unless an origin is configured. */
+  baseUrl: string;
   /** Org API key. Sent verbatim as `Authorization: Bearer <apiKey>` on every request. */
   apiKey: string;
   /** Injected fetch (tests / non-standard runtimes). Defaults to the ambient global. */
@@ -154,10 +155,6 @@ export interface FleetClient {
   urlFor(runId: string): string;
 }
 
-/** The hosted org origin used when no baseUrl / USEAGENT_BASE_URL is given. The ONE
- *  place this domain is written - the CLI, the MCP server, and the README all resolve
- *  through here, so moving the product domain is a single-line change. */
-export const DEFAULT_BASE_URL = "https://app.useagent.org";
 export const DEFAULT_CONCURRENCY = 4;
 export const MAX_FLEET_CONCURRENCY = 20;
 export const MAX_FLEET_TASKS = 100;
@@ -289,7 +286,9 @@ function decodeFleetBatch(
  * sibling org-api-keys work serves server-side); nothing else about auth is assumed.
  */
 export function createFleetClient(config: FleetClientConfig): FleetClient {
-  const baseUrl = (config.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
+  const configured = config.baseUrl?.trim();
+  if (!configured) throw new Error("createFleetClient: baseUrl is required (the origin of your useAgent control plane)");
+  const baseUrl = configured.replace(/\/+$/, "");
   const fetcher = config.fetch ?? defaultFetch;
   const agent = createAgentClient({
     fetch: fetcher,

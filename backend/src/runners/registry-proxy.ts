@@ -18,7 +18,7 @@ export interface RegistryProxyDeps {
   /** The upstream image the plane serves; null when local runners have no image. */
   readonly image: () => ImageRef | null;
   readonly credentials: PullCredentialSource;
-  /** Where runners reach this plane, for the token realm; e.g. https://app.useagent.org. */
+  /** Where runners reach this plane, for the token realm; e.g. https://useagent.example.com. */
   readonly publicOrigin: () => string;
   readonly fetchImpl?: typeof fetch;
   readonly log?: (message: string) => void;

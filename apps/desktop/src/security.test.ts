@@ -3,7 +3,8 @@ import { desktopContentPolicy, desktopLoadErrorMessage, externalUrl, planeManife
 
 describe("desktop security boundaries", () => {
   test("accepts secure planes and loopback development only", () => {
-    expect(planeUrl().origin).toBe("https://app.useagent.org");
+    expect(() => planeUrl(undefined)).toThrow("USEAGENT_PLANE_URL");
+    expect(planeUrl("https://plane.example").origin).toBe("https://plane.example");
     expect(planeUrl("http://127.0.0.1:3401").origin).toBe("http://127.0.0.1:3401");
     expect(() => planeUrl("http://example.com")).toThrow();
     expect(() => planeUrl("https://example.com/path")).toThrow();

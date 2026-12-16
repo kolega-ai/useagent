@@ -1,13 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_BASE_URL } from "@useagent/agent-client/fleet";
 import { resolveConfig } from "../src/config";
 
 describe("resolveConfig", () => {
-  test("reads the api key and defaults the base url", () => {
-    expect(resolveConfig({ USEAGENT_API_KEY: "uak_1" })).toEqual({
-      apiKey: "uak_1",
-      baseUrl: DEFAULT_BASE_URL,
-    });
+  test("requires a base url; there is no hosted default", () => {
+    expect(() => resolveConfig({ USEAGENT_API_KEY: "uak_1" })).toThrow("USEAGENT_BASE_URL is not set");
+    expect(() => resolveConfig({ USEAGENT_API_KEY: "uak_1", USEAGENT_BASE_URL: "  " })).toThrow("USEAGENT_BASE_URL is not set");
   });
 
   test("honors an explicit base url and trims whitespace", () => {

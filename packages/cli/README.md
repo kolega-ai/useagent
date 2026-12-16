@@ -27,11 +27,11 @@ bun packages/cli/src/bin.ts --help
 | Variable            | Required | Default                                            |
 | ------------------- | -------- | -------------------------------------------------- |
 | `USEAGENT_API_KEY`  | yes      | -                                                  |
-| `USEAGENT_BASE_URL` | no       | `DEFAULT_BASE_URL` (from `@useagent/agent-client/fleet`) |
+| `USEAGENT_BASE_URL` | yes      | -                                                  |
 
-The key is sent verbatim as `Authorization: Bearer <key>` on every request. The default
-hosted origin lives in one place - the `DEFAULT_BASE_URL` constant - so run `useagent
---help` to see the current value.
+The key is sent verbatim as `Authorization: Bearer <key>` on every request.
+`USEAGENT_BASE_URL` is the origin of your control plane (for example
+`https://useagent.example.com`); there is no hosted default.
 
 ## Commands
 

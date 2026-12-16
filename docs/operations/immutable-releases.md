@@ -125,8 +125,8 @@ Secrets (on the `production` environment or the repository):
 `USEAGENT_DEPLOY_SSH_KEY` (private key; the controller connects as root),
 `USEAGENT_DEPLOY_KNOWN_HOSTS` (`ssh-keyscan` output for the host) and
 `USEAGENT_DEPLOY_HOST` (bare host name or address). Variables:
-`USEAGENT_GATEWAY_DOMAIN` (required) and `USEAGENT_APP_DOMAIN` (default
-`app.useagent.org`). The host pulls from GHCR with the login `configure-host.sh`
+`USEAGENT_GATEWAY_DOMAIN` and `USEAGENT_APP_DOMAIN` (both required; this
+fork sets no default app domain). The host pulls from GHCR with the login `configure-host.sh`
 created; the runner needs only `GITHUB_TOKEN` (`packages: read`) for the
 digest check.
 
