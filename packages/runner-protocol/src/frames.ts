@@ -19,7 +19,7 @@ export interface RunnerCapacity {
  *  Without a password the runner presents its own runner token: the plane
  *  serves the image itself and recognises the token. */
 export interface ImagePullCredential {
-  /** Registry host the login is for, e.g. app.useagent.org. */
+  /** Registry host the login is for, e.g. useagent.example.com. */
   readonly registry: string;
   readonly username: string;
   readonly password?: string;

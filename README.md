@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#use-the-hosted-app"><b>Try the hosted app</b></a> ·
+  <a href="#use-the-app"><b>Use the app</b></a> ·
   <a href="#self-hosting"><b>Self-host</b></a> ·
   <a href="https://useagent.org/#demo"><b>Watch the demo</b></a> ·
   <a href="https://useagent.org/docs/"><b>Docs</b></a> ·
@@ -92,11 +92,12 @@ change engines.
 
 UseAgent is not a new model, and not a proven replacement for every Devin workflow. It is the workspace around the agents you already use: a computer per task, your team's tools and context, and a full record of what happened.
 
-## Use the hosted app
+## Use the app
 
-No install, no credit card. Start here:
+This fork doesn't use the upstream hosted service. Run your own control plane
+([Self-hosting](#self-hosting)), then:
 
-1. **Sign up** at [app.useagent.org](https://app.useagent.org) with your email.
+1. **Sign in** at your deployment's address with your email.
 2. **Start a thread** from the home page and say what you want done: a website,
    a research report, a spreadsheet, a fix in one of your repositories.
 3. **Pick a model.** Free models are always available. Choose one from the
@@ -220,7 +221,7 @@ your configuration. See the [engine guide](https://useagent.org/docs/concepts/en
 
 ## Get started
 
-**Hosted.** Follow [Use the hosted app](#use-the-hosted-app) above.
+**Your deployment.** Follow [Use the app](#use-the-app) above.
 
 **From source.** You need [bun](https://bun.sh) and Postgres 16+ with
 [pgvector](https://github.com/pgvector/pgvector). No Postgres handy? One container does it:

@@ -6,7 +6,7 @@ native image the cloud boots, while the record, memory, skills and bots stay
 on the plane. The runner opens one outbound WebSocket; nothing connects in.
 
 ```
-useagent-runner --plane https://app.useagent.org [--backend auto|docker|apple] [--share-logins codex,claude,opencode]
+useagent-runner --plane https://<your-control-plane> [--backend auto|docker|apple] [--share-logins codex,claude,opencode]
 USEAGENT_RUNNER_TOKEN=uart_<runnerId>.<secret>
 ```
 

@@ -7,7 +7,8 @@ function loopback(hostname: string): boolean {
   return hostname === "localhost" || hostname.endsWith(".localhost") || host === "::1" || (isIP(host) === 4 && host.startsWith("127."));
 }
 
-export function planeUrl(value = "https://app.useagent.org"): URL {
+export function planeUrl(value: string | undefined): URL {
+  if (!value?.trim()) throw new Error("Set USEAGENT_PLANE_URL to your control plane's HTTPS origin.");
   const url = new URL(value);
   const secure = url.protocol === "https:" || (url.protocol === "http:" && loopback(url.hostname));
   if (!secure || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
