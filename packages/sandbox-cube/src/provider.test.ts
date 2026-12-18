@@ -8,6 +8,7 @@ import { SandboxNotFoundError, memorySandboxSecretStore } from "@useagent/sandbo
 import {
   classifyCubeReadinessProbe,
   cubeReadinessProbeCommand,
+  cubeSandboxOnIngressDomain,
   cubeSandboxProvider,
   describeCubeReadinessFailure,
 } from "./provider";
@@ -786,6 +787,58 @@ describe("Cube traffic tokens", () => {
       getInfo.mockRestore();
       connect.mockRestore();
       kill.mockRestore();
+    }
+  });
+});
+
+describe("Cube ingress domain", () => {
+  const SandboxClass = E2BSandbox as unknown as new (opts: Record<string, unknown>) => E2BSandbox;
+  /** A real SDK handle the way CubeAPI's answer builds it: on the cluster-internal domain. */
+  function internalHandle(trafficAccessToken?: string): E2BSandbox {
+    return new SandboxClass({
+      sandboxId: "cube-1",
+      sandboxDomain: "cube.app",
+      envdVersion: "0.6.0",
+      apiKey: "cube-key",
+      ...(trafficAccessToken ? { trafficAccessToken } : {}),
+    });
+  }
+
+  test("a handle on CubeAPI's internal domain is rebuilt on the configured ingress, keeping its token", () => {
+    const rebuilt = cubeSandboxOnIngressDomain(internalHandle("traffic-token"), { domain: "sandbox.example.test", apiKey: "cube-key" }, "0.6.0");
+    expect(rebuilt.sandboxDomain).toBe("sandbox.example.test");
+    expect(rebuilt.getHost(49983)).toBe("49983-cube-1.sandbox.example.test");
+    expect(rebuilt.trafficAccessToken).toBe("traffic-token");
+  });
+
+  test("a handle already on the ingress domain is kept as it is", () => {
+    const handle = internalHandle();
+    expect(cubeSandboxOnIngressDomain(handle, { domain: "cube.app" }, "0.6.0")).toBe(handle);
+  });
+
+  test("a reconnected handle serves previews from the ingress domain with its stored token", async () => {
+    process.env.CUBE_API_URL = "https://cube-api.example.test";
+    process.env.CUBE_PROXY_SCHEME = "https";
+    process.env.CUBE_SANDBOX_DOMAIN = "sandbox.example.test";
+    const tokens = memorySandboxSecretStore();
+    await tokens.write("cube-1", "stored-token");
+    const connect = spyOn(E2BSandbox, "connect").mockResolvedValue(internalHandle());
+    const list = spyOn(E2BSandbox, "list").mockReturnValue({
+      hasNext: true,
+      async nextItems() {
+        (this as { hasNext: boolean }).hasNext = false;
+        return [sandboxInfo()];
+      },
+    } as unknown as ReturnType<typeof E2BSandbox.list>);
+    try {
+      const provider = cubeSandboxProvider("cube-key", { ...ready, trafficTokens: tokens });
+      let link: { url: string; token?: string } | undefined;
+      for await (const handle of provider.list()) link = await handle.getPreviewLink(3000);
+      expect(link?.url).toBe("https://3000-cube-1.sandbox.example.test");
+      expect(link?.token).toBe("stored-token");
+    } finally {
+      connect.mockRestore();
+      list.mockRestore();
     }
   });
 });
