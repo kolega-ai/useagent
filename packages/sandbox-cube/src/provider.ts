@@ -248,6 +248,31 @@ function assertCubeConnectionCurrent(connection: CubeConnectionOptions): void {
 }
 
 /**
+ * CubeAPI answers create and connect with its cluster-internal sandbox domain,
+ * and the e2b SDK builds every data-plane URL (envd, previews) from that answer.
+ * Rebuild the handle on the configured ingress domain (CUBE_SANDBOX_DOMAIN) when
+ * they differ, keeping its tokens, so data-plane traffic only ever goes to the
+ * ingress this deployment chose. Handles without a domain (test doubles) pass
+ * through unchanged.
+ */
+export function cubeSandboxOnIngressDomain<C extends { readonly domain: string }>(
+  sandbox: E2BSandbox,
+  connection: C,
+  envdVersion: string,
+): E2BSandbox {
+  if (!sandbox.sandboxDomain || sandbox.sandboxDomain === connection.domain) return sandbox;
+  const SandboxClass = E2BSandbox as unknown as new (opts: Record<string, unknown>) => E2BSandbox;
+  return new SandboxClass({
+    ...connection,
+    sandboxId: sandbox.sandboxId,
+    sandboxDomain: connection.domain,
+    envdVersion,
+    envdAccessToken: (sandbox as unknown as { envdAccessToken?: string }).envdAccessToken,
+    trafficAccessToken: sandbox.trafficAccessToken,
+  });
+}
+
+/**
  * Give a connected sandbox its traffic token back from the store: CubeAPI's
  * connect response does not include it. The e2b SDK reads the token from the
  * instance on every data-plane request.
@@ -278,6 +303,7 @@ class CubeSandboxHandle implements SandboxHandle {
   readonly fs: SandboxFileSystem;
   state: string;
   private sandbox: E2BSandbox | null;
+  private readonly envdVersion: string;
 
   constructor(
     info: SandboxInfo,
@@ -291,6 +317,7 @@ class CubeSandboxHandle implements SandboxHandle {
     this.memory = info.memoryMB / 1024;
     this.labels = info.metadata;
     this.state = cubeState(info.state);
+    this.envdVersion = info.envdVersion;
     this.sandbox = sandbox;
     const connect = () => this.connected();
     this.process = new E2BSdkProcess(connect, { user: CUBE_EXEC_USER, sessionRoot: "/tmp/skynet-cube-sessions", legacySessionEnv: "SKYNET_SESSION_ID", legacyCommandEnv: "SKYNET_COMMAND_ID" });
@@ -306,7 +333,10 @@ class CubeSandboxHandle implements SandboxHandle {
         ...this.connection,
         timeoutMs: this.lifetimeMinutes * 60_000,
       });
-      this.sandbox = await restoreTrafficToken(sandbox, this.trafficTokens);
+      this.sandbox = await restoreTrafficToken(
+        cubeSandboxOnIngressDomain(sandbox, this.connection, this.envdVersion),
+        this.trafficTokens,
+      );
       this.state = "started";
     }
     return this.sandbox;
@@ -399,7 +429,13 @@ class CubeProvider implements SandboxProvider {
       }
     }
     const info = await E2BSandbox.getInfo(sandbox.sandboxId, this.connection);
-    const handle = new CubeSandboxHandle(info, this.connection, sandbox, timeoutMinutes, this.options.trafficTokens);
+    const handle = new CubeSandboxHandle(
+      info,
+      this.connection,
+      cubeSandboxOnIngressDomain(sandbox, this.connection, info.envdVersion),
+      timeoutMinutes,
+      this.options.trafficTokens,
+    );
     try {
       await waitForCubeReadiness(
         handle,
