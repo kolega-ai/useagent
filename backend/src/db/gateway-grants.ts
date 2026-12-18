@@ -78,6 +78,9 @@ export const GATEWAY_GRANTS: readonly string[] = [
   // provider's control-plane labels are the sandbox ownership trust anchor.
   // Never grant the gateway the underlying provider_connections table.
   "GRANT SELECT ON sandbox_labels TO useagent_gateway",
+  // A gateway path that reaches a token-gated sandbox data plane reads the
+  // sandbox's traffic token; only the privileged backend writes it.
+  "GRANT SELECT ON sandbox_traffic_tokens TO useagent_gateway",
   // Unified context index (Phase 1): the gateway context_search/context_read
   // tools READ the projection; the privileged BACKEND writes it (projector on
   // skill/knowledge/automation writes). SELECT only - no gateway write path.

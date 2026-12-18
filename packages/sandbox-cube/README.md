@@ -10,6 +10,27 @@ The control plane hands the provider its identity preflight command
 (`SandboxProviderPorts.identityPreflightCommand`); Cube runs it before it
 returns a fresh or retained sandbox.
 
+## Traffic tokens
+
+By default every sandbox is created with Cube's token gate on
+(`network.allowPublicTraffic: false`): each data-plane request (envd RPC, file
+transfer, preview) must carry the sandbox's traffic token in
+`e2b-traffic-access-token`. Two things make that work:
+
+- CubeAPI returns the token only when the sandbox is created, so the control
+  plane hands the provider a store (`SandboxProviderPorts.trafficTokens`, table
+  `sandbox_traffic_tokens` in the backend). The provider writes the token at
+  create, restores it onto the SDK handle after every connect, and removes it on
+  delete.
+- Upstream `e2b` JS SDKs keep the token but don't send it on envd requests. The
+  backend's `e2b` is patched to send it (`backend/patches/e2b@<version>.patch`,
+  `patchedDependencies` in `backend/package.json`); bumping `e2b` means
+  refreshing the patch, and `backend/test/sandbox-traffic-token-patch.test.ts`
+  fails if the header stops being sent.
+
+`CUBE_PROXY_TRUSTED_INGRESS=1` turns the gate off instead, for a single-host
+deployment that reaches CubeProxy only through an IP-restricted reverse proxy.
+
 Exports: `cubePlugin`, `cubeSandboxProvider`, `CubeProviderOptions`,
 `cubePreviewAuthHeaders`, `CUBE_SANDBOX_DOMAIN`.
 

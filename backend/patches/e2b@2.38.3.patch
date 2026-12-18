@@ -1,0 +1,48 @@
+diff --git a/dist/index.js b/dist/index.js
+index e46236ec40874eae87adfe08d29ca6b8c5a76c68..693470b31f01a967ad032bfefd570251d97d5184 100644
+--- a/dist/index.js	
++++ b/dist/index.js
+@@ -4771,6 +4771,7 @@ var Sandbox = class extends SandboxApi {
+ 				new Headers(options === null || options === void 0 ? void 0 : options.headers).forEach((value, key) => headers.append(key, value));
+ 				new Headers(sandboxHeaders).forEach((value, key) => headers.append(key, value));
+ 				if (this.envdAccessToken) headers.append("X-Access-Token", this.envdAccessToken);
++				if (this.trafficAccessToken) headers.set("e2b-traffic-access-token", this.trafficAccessToken);
+ 				options = _objectSpread2(_objectSpread2({}, (_options = options) !== null && _options !== void 0 ? _options : {}), {}, {
+ 					headers,
+ 					redirect: "follow"
+@@ -4783,7 +4784,10 @@ var Sandbox = class extends SandboxApi {
+ 			logger: opts === null || opts === void 0 ? void 0 : opts.logger,
+ 			envdAccessToken: this.envdAccessToken,
+ 			headers: _objectSpread2({ "User-Agent": (_this$connectionConfi3 = (_this$connectionConfi4 = this.connectionConfig.headers) === null || _this$connectionConfi4 === void 0 ? void 0 : _this$connectionConfi4["User-Agent"]) !== null && _this$connectionConfi3 !== void 0 ? _this$connectionConfi3 : "" }, sandboxHeaders),
+-			fetch: (request) => envdFetch(request)
++			fetch: (request) => {
++				if (this.trafficAccessToken) request.headers.set("e2b-traffic-access-token", this.trafficAccessToken);
++				return envdFetch(request);
++			}
+ 		}, { version: opts.envdVersion });
+ 		this.files = new Filesystem(rpcTransport, this.envdApi, this.connectionConfig);
+ 		this.commands = new Commands(rpcTransport, this.envdApi, this.connectionConfig);
+diff --git a/dist/index.mjs b/dist/index.mjs
+index 1252e08f18e74ee38813d6c1e9d84fa8851b1e28..10502382d04c0fb4ab9fe697745fb194108d78a8 100644
+--- a/dist/index.mjs	
++++ b/dist/index.mjs
+@@ -4724,6 +4724,7 @@ var Sandbox = class extends SandboxApi {
+ 				new Headers(options === null || options === void 0 ? void 0 : options.headers).forEach((value, key) => headers.append(key, value));
+ 				new Headers(sandboxHeaders).forEach((value, key) => headers.append(key, value));
+ 				if (this.envdAccessToken) headers.append("X-Access-Token", this.envdAccessToken);
++				if (this.trafficAccessToken) headers.set("e2b-traffic-access-token", this.trafficAccessToken);
+ 				options = _objectSpread2(_objectSpread2({}, (_options = options) !== null && _options !== void 0 ? _options : {}), {}, {
+ 					headers,
+ 					redirect: "follow"
+@@ -4736,7 +4737,10 @@ var Sandbox = class extends SandboxApi {
+ 			logger: opts === null || opts === void 0 ? void 0 : opts.logger,
+ 			envdAccessToken: this.envdAccessToken,
+ 			headers: _objectSpread2({ "User-Agent": (_this$connectionConfi3 = (_this$connectionConfi4 = this.connectionConfig.headers) === null || _this$connectionConfi4 === void 0 ? void 0 : _this$connectionConfi4["User-Agent"]) !== null && _this$connectionConfi3 !== void 0 ? _this$connectionConfi3 : "" }, sandboxHeaders),
+-			fetch: (request) => envdFetch(request)
++			fetch: (request) => {
++				if (this.trafficAccessToken) request.headers.set("e2b-traffic-access-token", this.trafficAccessToken);
++				return envdFetch(request);
++			}
+ 		}, { version: opts.envdVersion });
+ 		this.files = new Filesystem(rpcTransport, this.envdApi, this.connectionConfig);
+ 		this.commands = new Commands(rpcTransport, this.envdApi, this.connectionConfig);

@@ -9,6 +9,7 @@ import { type DaytonaApiConfig, daytonaApiConfig as daytonaApiConfigFor } from "
 import { buildRuntimeIdentityPreflightCommand } from "../engines/runtime-environment";
 import { SANDBOX_PROVIDER_KINDS, isSandboxProviderKind, sandboxPlugin } from "./plugins";
 import { dbSandboxLabelStore } from "./sandbox-labels";
+import { dbSandboxTrafficTokenStore } from "./sandbox-traffic-tokens";
 import { activeRunnerDirectory } from "../runners/directory";
 
 // The provider-neutral sandbox contract lives in @useagent/sandbox-contract and
@@ -121,6 +122,7 @@ export function sandboxTemplate(templateEnv: string, env: SandboxEnv = process.e
 export function sandboxProviderPorts(kind: SandboxProviderKind): SandboxProviderPorts {
   return {
     labels: dbSandboxLabelStore(kind),
+    trafficTokens: dbSandboxTrafficTokenStore(kind),
     links: activeRunnerDirectory(),
     identityPreflightCommand: buildRuntimeIdentityPreflightCommand(sandboxRuntimeLayout(kind)),
   };

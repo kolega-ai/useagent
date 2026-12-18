@@ -33,6 +33,7 @@ export * from "./schema/finished-work";
 export * from "./schema/artifact-quality";
 export * from "./schema/thread-relationships";
 export * from "./schema/sandbox-labels";
+export * from "./schema/sandbox-traffic-tokens";
 export * from "./schema/bots";
 export * from "./schema/bot-handoffs";
 export * from "./schema/runners";

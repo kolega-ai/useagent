@@ -4,7 +4,7 @@ import {
   SandboxNotFoundError as E2BSandboxNotFoundError,
   type SandboxInfo,
 } from "e2b";
-import { SandboxNotFoundError } from "@useagent/sandbox-contract";
+import { SandboxNotFoundError, memorySandboxSecretStore } from "@useagent/sandbox-contract";
 import {
   classifyCubeReadinessProbe,
   cubeReadinessProbeCommand,
@@ -677,7 +677,7 @@ describe("Cube readiness reasons", () => {
   test("the run error names the stage, the attempts and the private CA hint for transport failures", () => {
     expect(describeCubeReadinessFailure("cube-1", 20, { stage: "command", detail: "unable to get local issuer certificate" })).toBe(
       "Cube sandbox cube-1 failed readiness after 20 attempts at the command transport (envd over the data plane): " +
-        "unable to get local issuer certificate (a backend off the Cube host must trust the data plane's private CA via NODE_EXTRA_CA_CERTS)",
+        "unable to get local issuer certificate (check the data plane: a private CA needs NODE_EXTRA_CA_CERTS; a token-gated ingress needs the sandbox's traffic token on every request)",
     );
     expect(describeCubeReadinessFailure("cube-1", 3, { stage: "public_dns", detail: "github.com" })).toBe(
       "Cube sandbox cube-1 failed readiness after 3 attempts at the DNS lookup of the public host: github.com",
@@ -708,5 +708,84 @@ describe("Cube readiness reasons", () => {
     create.mockRestore();
     getInfo.mockRestore();
     kill.mockRestore();
+  });
+});
+
+describe("Cube traffic tokens", () => {
+  function tokenGatedIngress(): void {
+    process.env.CUBE_API_URL = "https://cube-api.example.test";
+    process.env.CUBE_PROXY_SCHEME = "https";
+    process.env.CUBE_SANDBOX_DOMAIN = "sandbox.example.test";
+  }
+
+  test("create keeps the token that CubeAPI returns only at creation, and gates traffic on it", async () => {
+    tokenGatedIngress();
+    const tokens = memorySandboxSecretStore();
+    const create = spyOn(E2BSandbox, "create").mockResolvedValue(fakeSandbox());
+    const getInfo = spyOn(E2BSandbox, "getInfo").mockResolvedValue(sandboxInfo());
+    try {
+      const handle = await cubeSandboxProvider("cube-key", { ...ready, trafficTokens: tokens }).create({ snapshot: "agent-template" });
+      expect(await tokens.read("cube-1")).toBe("traffic-token");
+      expect((await handle.getPreviewLink(3000)).token).toBe("traffic-token");
+      const options = create.mock.calls[0]?.[1] as { network?: { allowPublicTraffic?: boolean } };
+      expect(options.network?.allowPublicTraffic).toBe(false);
+    } finally {
+      create.mockRestore();
+      getInfo.mockRestore();
+    }
+  });
+
+  test("a later connection gets the stored token back, so data-plane requests and previews carry it", async () => {
+    tokenGatedIngress();
+    const tokens = memorySandboxSecretStore();
+    await tokens.write("cube-1", "stored-token");
+    // CubeAPI's connect answer carries no traffic token.
+    const connected = { ...fakeSandbox(), trafficAccessToken: undefined } as unknown as E2BSandbox;
+    const getInfo = spyOn(E2BSandbox, "getInfo").mockResolvedValue(sandboxInfo());
+    const connect = spyOn(E2BSandbox, "connect").mockResolvedValue(connected);
+    try {
+      const handle = await cubeSandboxProvider("cube-key", { ...ready, trafficTokens: tokens }).get("cube-1");
+      expect(connected.trafficAccessToken).toBe("stored-token");
+      expect((await handle.getPreviewLink(3000)).headers).toEqual({
+        "cube-traffic-access-token": "stored-token",
+        "e2b-traffic-access-token": "stored-token",
+      });
+    } finally {
+      getInfo.mockRestore();
+      connect.mockRestore();
+    }
+  });
+
+  test("a sandbox with no stored token connects without one", async () => {
+    tokenGatedIngress();
+    const connected = { ...fakeSandbox(), trafficAccessToken: undefined } as unknown as E2BSandbox;
+    const getInfo = spyOn(E2BSandbox, "getInfo").mockResolvedValue(sandboxInfo());
+    const connect = spyOn(E2BSandbox, "connect").mockResolvedValue(connected);
+    try {
+      await cubeSandboxProvider("cube-key", { ...ready, trafficTokens: memorySandboxSecretStore() }).get("cube-1");
+      expect(connected.trafficAccessToken).toBeUndefined();
+    } finally {
+      getInfo.mockRestore();
+      connect.mockRestore();
+    }
+  });
+
+  test("deleting a sandbox removes its stored token", async () => {
+    tokenGatedIngress();
+    const tokens = memorySandboxSecretStore();
+    await tokens.write("cube-1", "stored-token");
+    const getInfo = spyOn(E2BSandbox, "getInfo").mockResolvedValue(sandboxInfo());
+    const connect = spyOn(E2BSandbox, "connect").mockResolvedValue(fakeSandbox());
+    const kill = spyOn(E2BSandbox, "kill").mockResolvedValue(true);
+    try {
+      const handle = await cubeSandboxProvider("cube-key", { ...ready, trafficTokens: tokens }).get("cube-1");
+      await handle.delete();
+      expect(kill).toHaveBeenCalled();
+      expect(await tokens.read("cube-1")).toBeNull();
+    } finally {
+      getInfo.mockRestore();
+      connect.mockRestore();
+      kill.mockRestore();
+    }
   });
 });

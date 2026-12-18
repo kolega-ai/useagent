@@ -841,6 +841,13 @@
       "when": 1792800000035,
       "tag": "0125_sandbox_idle_minutes",
       "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1792800000036,
+      "tag": "0126_sandbox_traffic_tokens",
+      "breakpoints": true
     }
   ]
 }

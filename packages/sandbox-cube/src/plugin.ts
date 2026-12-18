@@ -30,7 +30,10 @@ export const cubePlugin: SandboxProviderPlugin<CubeApiConfig> = {
   },
   createProvider(config, ports: SandboxProviderPorts = {}) {
     if (!ports.identityPreflightCommand) throw new Error("Cube provider needs identityPreflightCommand");
-    return cubeSandboxProvider(config.apiKey, { identityPreflightCommand: ports.identityPreflightCommand });
+    return cubeSandboxProvider(config.apiKey, {
+      identityPreflightCommand: ports.identityPreflightCommand,
+      ...(ports.trafficTokens ? { trafficTokens: ports.trafficTokens } : {}),
+    });
   },
   previewHostProblem(url, env) {
     const domain = env.CUBE_SANDBOX_DOMAIN?.trim().toLowerCase() || CUBE_SANDBOX_DOMAIN;
