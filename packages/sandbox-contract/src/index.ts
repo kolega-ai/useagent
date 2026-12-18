@@ -310,6 +310,34 @@ export function memorySandboxLabelStore(): SandboxLabelStore {
   };
 }
 
+/**
+ * Control-plane storage for a per-sandbox secret that a provider must keep but
+ * cannot read back from its vendor later, such as a data-plane access token
+ * that is only returned when the sandbox is created. Like labels, it never
+ * lives inside the sandbox.
+ */
+export interface SandboxSecretStore {
+  read(sandboxId: string): Promise<string | null>;
+  write(sandboxId: string, secret: string): Promise<void>;
+  remove(sandboxId: string): Promise<void>;
+}
+
+/** Process-local secret store for tests and dry runs. */
+export function memorySandboxSecretStore(): SandboxSecretStore {
+  const store = new Map<string, string>();
+  return {
+    async read(sandboxId) {
+      return store.get(sandboxId) ?? null;
+    },
+    async write(sandboxId, secret) {
+      store.set(sandboxId, secret);
+    },
+    async remove(sandboxId) {
+      store.delete(sandboxId);
+    },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Links the control plane terminates itself. A provider reached through such a
 // link (a per-machine runner's outbound connection) calls it instead of a
@@ -357,6 +385,8 @@ export interface SandboxLinkDirectory {
 /** What the control plane hands a plugin when it builds a provider. */
 export interface SandboxProviderPorts {
   readonly labels?: SandboxLabelStore;
+  /** Per-sandbox data-plane tokens the vendor only returns at creation. */
+  readonly trafficTokens?: SandboxSecretStore;
   /** Links the plane terminates, for providers reached through one of them. */
   readonly links?: SandboxLinkDirectory;
   readonly fetchImpl?: (input: string, init: RequestInit) => Promise<Response>;

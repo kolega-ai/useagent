@@ -1,5 +1,12 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { Sandbox as E2BSandbox, type SandboxInfo } from "e2b";
+import { memorySandboxSecretStore } from "@useagent/sandbox-contract";
 import { cubePlugin } from "./plugin";
+
+const originalEnv = { ...process.env };
+afterEach(() => {
+  process.env = { ...originalEnv };
+});
 
 describe("Cube plugin", () => {
   test("template requires CUBE_TEMPLATE_ID and ignores the Daytona fallback", () => {
@@ -44,5 +51,32 @@ describe("Cube plugin", () => {
     expect(cubePlugin.previewHostProblem(new URL("https://3000-cube-1.cube.app/"), { CUBE_SANDBOX_DOMAIN: "sandbox.example.com" })).toBe(
       "Codex exec-server preview is outside the Cube sandbox domain",
     );
+  });
+
+  test("createProvider hands the control plane's traffic-token store to the provider", async () => {
+    process.env.CUBE_API_URL = "https://cube-api.example.test";
+    process.env.CUBE_PROXY_SCHEME = "https";
+    process.env.CUBE_SANDBOX_DOMAIN = "sandbox.example.test";
+    const tokens = memorySandboxSecretStore();
+    const sandbox = {
+      sandboxId: "cube-1",
+      trafficAccessToken: "created-token",
+      commands: { run: async () => ({ exitCode: 0, stdout: "READY", stderr: "" }), list: async () => [] },
+      getHost: (port: number) => `${port}-cube-1.sandbox.example.test`,
+    } as unknown as E2BSandbox;
+    const info = {
+      cpuCount: 2, memoryMB: 4096, metadata: {}, sandboxId: "cube-1", state: "running",
+      templateId: "t", startedAt: new Date(), endAt: new Date(Date.now() + 60_000), envdVersion: "0.6.0",
+    } as unknown as SandboxInfo;
+    const create = spyOn(E2BSandbox, "create").mockResolvedValue(sandbox);
+    const getInfo = spyOn(E2BSandbox, "getInfo").mockResolvedValue(info);
+    try {
+      const provider = cubePlugin.createProvider({ apiKey: "cube-key" }, { identityPreflightCommand: "true", trafficTokens: tokens });
+      await provider.create({ snapshot: "agent-template" });
+      expect(await tokens.read("cube-1")).toBe("created-token");
+    } finally {
+      create.mockRestore();
+      getInfo.mockRestore();
+    }
   });
 });

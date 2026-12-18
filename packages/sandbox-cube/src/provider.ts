@@ -14,6 +14,7 @@ import type {
   SandboxPreviewLink,
   SandboxProcess,
   SandboxProvider,
+  SandboxSecretStore,
 } from "@useagent/sandbox-contract";
 import { SandboxNotFoundError } from "@useagent/sandbox-contract";
 import { E2BSdkProcess, E2BSdkFileSystem } from "@useagent/sandbox-e2b-transport";
@@ -23,6 +24,12 @@ export const CUBE_SANDBOX_DOMAIN = "cube.app";
 export interface CubeProviderOptions {
   /** Shell probe that exits 0 once the runtime identity and workspace are ready; the control plane supplies it. */
   readonly identityPreflightCommand: string;
+  /**
+   * Where each sandbox's traffic token is kept. CubeAPI returns the token only
+   * when the sandbox is created, but every data-plane request through a
+   * token-gated ingress needs it, including after a reconnect or a restart.
+   */
+  readonly trafficTokens?: SandboxSecretStore;
 }
 
 /** Cube preview links authenticate with the traffic token in Cube's own and E2B's header. */
@@ -113,7 +120,7 @@ export function describeCubeReadinessFailure(sandboxId: string, attempts: number
     `Cube sandbox ${sandboxId} failed readiness after ${attempts} attempts at the ` +
     `${READINESS_STAGE_LABELS[failure.stage]}: ${failure.detail}` +
     (failure.stage === "command"
-      ? " (a backend off the Cube host must trust the data plane's private CA via NODE_EXTRA_CA_CERTS)"
+      ? " (check the data plane: a private CA needs NODE_EXTRA_CA_CERTS; a token-gated ingress needs the sandbox's traffic token on every request)"
       : "")
   );
 }
@@ -240,6 +247,18 @@ function assertCubeConnectionCurrent(connection: CubeConnectionOptions): void {
   }
 }
 
+/**
+ * Give a connected sandbox its traffic token back from the store: CubeAPI's
+ * connect response does not include it. The e2b SDK reads the token from the
+ * instance on every data-plane request.
+ */
+async function restoreTrafficToken(sandbox: E2BSandbox, store?: SandboxSecretStore): Promise<E2BSandbox> {
+  if (sandbox.trafficAccessToken || !store) return sandbox;
+  const token = await store.read(sandbox.sandboxId);
+  if (token) (sandbox as unknown as { trafficAccessToken?: string }).trafficAccessToken = token;
+  return sandbox;
+}
+
 function cubeState(state: SandboxInfo["state"]): string {
   return state === "running" ? "started" : state;
 }
@@ -265,6 +284,7 @@ class CubeSandboxHandle implements SandboxHandle {
     private readonly connection: CubeConnectionOptions,
     sandbox: E2BSandbox | null,
     private readonly lifetimeMinutes: number = cubeLifetimeMinutes(),
+    private readonly trafficTokens?: SandboxSecretStore,
   ) {
     this.id = info.sandboxId;
     this.cpu = info.cpuCount;
@@ -282,10 +302,11 @@ class CubeSandboxHandle implements SandboxHandle {
       assertCubeConnectionCurrent(this.connection);
       // Without a timeout a resumed sandbox gets the SDK's 5-minute default and
       // pauses under a follow-up turn before its first keepAlive.
-      this.sandbox = await E2BSandbox.connect(this.id, {
+      const sandbox = await E2BSandbox.connect(this.id, {
         ...this.connection,
         timeoutMs: this.lifetimeMinutes * 60_000,
       });
+      this.sandbox = await restoreTrafficToken(sandbox, this.trafficTokens);
       this.state = "started";
     }
     return this.sandbox;
@@ -306,6 +327,9 @@ class CubeSandboxHandle implements SandboxHandle {
     await E2BSandbox.kill(this.id, this.connection);
     this.sandbox = null;
     this.state = "deleted";
+    await this.trafficTokens?.remove(this.id).catch((error: unknown) => {
+      console.error(`[sandbox-cube] could not remove the traffic token of deleted sandbox ${this.id}: ${String(error)}`);
+    });
   }
 
   async getPreviewLink(port: number): Promise<SandboxPreviewLink> {
@@ -352,10 +376,13 @@ class CubeProvider implements SandboxProvider {
       ...this.connection,
       envs,
       metadata: options.labels,
-      // The E2B JS SDK does not attach Cube's per-sandbox traffic token to its
-      // envd RPC requests. Keep Cube's token gate on by default; a single-host
-      // deployment may instead trust an IP-restricted reverse proxy in front of
-      // a firewall-blocked CubeProxy data plane.
+      // Cube's token gate is on by default: every data-plane request must carry
+      // the sandbox's traffic token (e2b-traffic-access-token). Upstream e2b
+      // JS SDKs store the token but don't send it on envd requests, so the
+      // backend's e2b dependency is patched to send it (backend/patches), and
+      // the token is kept in options.trafficTokens for later connections. A
+      // single-host deployment may instead trust an IP-restricted reverse proxy
+      // in front of a firewall-blocked CubeProxy data plane.
       network: { allowPublicTraffic: trustedProxyIngress() },
       lifecycle: { onTimeout: "pause", autoResume: true },
       secure: true,
@@ -364,8 +391,15 @@ class CubeProvider implements SandboxProvider {
     assertCubeConnectionCurrent(this.connection);
     const sandbox = await E2BSandbox.create(template, createOptions);
     assertCubeConnectionCurrent(this.connection);
+    if (sandbox.trafficAccessToken) {
+      if (this.options.trafficTokens) {
+        await this.options.trafficTokens.write(sandbox.sandboxId, sandbox.trafficAccessToken);
+      } else {
+        console.warn(`[sandbox-cube] no traffic-token store: sandbox ${sandbox.sandboxId} is unreachable after a reconnect`);
+      }
+    }
     const info = await E2BSandbox.getInfo(sandbox.sandboxId, this.connection);
-    const handle = new CubeSandboxHandle(info, this.connection, sandbox, timeoutMinutes);
+    const handle = new CubeSandboxHandle(info, this.connection, sandbox, timeoutMinutes, this.options.trafficTokens);
     try {
       await waitForCubeReadiness(
         handle,
@@ -389,7 +423,7 @@ class CubeProvider implements SandboxProvider {
       throw error;
     }
     if (info.sandboxId !== sandboxId) throw new Error("Cube sandbox metadata identity mismatch");
-    const handle = new CubeSandboxHandle(info, this.connection, null);
+    const handle = new CubeSandboxHandle(info, this.connection, null, cubeLifetimeMinutes(), this.options.trafficTokens);
     // A retained workspace belongs to the user even when this runtime cannot use it.
     await assertCubeRuntimeIdentity(handle, this.options.identityPreflightCommand);
     return handle;
@@ -406,7 +440,9 @@ class CubeProvider implements SandboxProvider {
     const paginator = E2BSandbox.list(this.connection);
     while (paginator.hasNext) {
       const items = await paginator.nextItems();
-      for (const info of items) yield new CubeSandboxHandle(info, this.connection, null);
+      for (const info of items) {
+        yield new CubeSandboxHandle(info, this.connection, null, cubeLifetimeMinutes(), this.options.trafficTokens);
+      }
     }
   }
 
